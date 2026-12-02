@@ -14,7 +14,8 @@ class Agent:
         # logic to execute the task
         response = self.client.responses.create(
             model = "gpt-5-mini",
-            input = task
+            input = task,
+            tools = [{"type": "web_search"}]
         )
 
         return response.output_text
