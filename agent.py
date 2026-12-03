@@ -1,3 +1,4 @@
+from ast import While
 import os
 from openai import OpenAI
 from dotenv import load_dotenv
@@ -16,6 +17,10 @@ ram_tool = {
         "additionalProperties": False
     },
     "strict": True
+}
+
+available_tools = {
+    "get_ram_info": get_ram_info
 }
 
 class Agent:
@@ -37,23 +42,33 @@ class Agent:
             tools = self.tools
         )
 
-        for item in response.output:
-            if item.type == "function_call" and item.name == "get_ram_info":
-                print(f"[TOOL CALL] {item.name}()")
-                result = get_ram_info()
-                print(f"[TOOL RESULT] {result}")
+        while True:
 
-                tool_output = {
-                    "type": "function_call_output",
-                    "call_id": item.call_id,
-                    "output": json.dumps(result)
-                }
+            if response.output_text:
+                return response.output_text
 
-                response = self.client.responses.create(
-                    model = self.model,
-                    previous_response_id = response.id,
-                    input = [tool_output],
-                    tools = self.tools
-                )
+            for item in response.output:
+                if item.type == "function_call":
+                    tool = available_tools.get(item.name)
 
-        return response.output_text
+                    if tool is None:
+                        raise ValueError(f"Unknown tool: {item.name}")
+
+                    print(f"[TOOL CALL] {item.name}()")
+                    result = tool()
+                    print(f"[TOOL RESULT] {result}")
+
+                    tool_output = {
+                        "type": "function_call_output",
+                        "call_id": item.call_id,
+                        "output": json.dumps(result)
+                    }
+
+                    response = self.client.responses.create(
+                        model = self.model,
+                        previous_response_id = response.id,
+                        input = [tool_output],
+                        tools = self.tools
+                    )
+
+            return response.output_text
